@@ -3,6 +3,7 @@ const TYPES = ['event','task','done'];
 const ROLES = ['admin','editor','viewer'];
 const UNITS = ['AFCF','AFCMF','TRACT','CCM','UNIT'];
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
+const PASSWORD_RULE='Use a password of 12 to 128 characters.';
 const MAX_BODY = 2_000_000;
 const json = (body,status=200,headers={}) => new Response(JSON.stringify(body), {status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
 const fail = (status,message) => { throw Object.assign(new Error(message),{status}); };
@@ -25,8 +26,9 @@ function validateRecord(kind,value,id){
   if(!Array.isArray(value.t)||value.t.length>100)fail(400,'Invalid programme tasks.');
   for(const t of value.t){if(!Array.isArray(t)||!str(t[0],1000)||!(Number.isFinite(t[1])&&Math.abs(t[1])<=104||typeof t[1]==='string'&&/^-?\d{1,2},\d{1,2},\d{1,2}$/.test(t[1]))||t[2]&&!UNITS.includes(t[2]))fail(400,'Invalid task template.');}
   if(value.L!==undefined&&(!Number.isInteger(value.L)||value.L<5||value.L>104))fail(400,'Invalid approval lead time.');
+  if(value.repeat!==false&&value.start!==undefined&&(!Number.isInteger(value.start)||value.start<2000||value.start>2200))fail(400,'Invalid start year.');
   if(value.a!==undefined&&(!Array.isArray(value.a)||value.a.length!==2||value.a.some(x=>!Number.isFinite(x)||Math.abs(x)>104)))fail(400,'Invalid artwork lead times.');
-  return {id,n:value.n.trim(),u:value.u,m:value.m,d:value.d,t:value.t,repeat:value.repeat!==false,...(value.repeat===false?{year:value.year}:{}),...(value.L!==undefined?{L:value.L}:{}),...(value.a?{a:value.a}:{}),...(str(value.pd,200)?{pd:value.pd}:{}),notes:typeof value.notes==='string'?value.notes.slice(0,4000):''};
+  return {id,n:value.n.trim(),u:value.u,m:value.m,d:value.d,t:value.t,repeat:value.repeat!==false,...(value.repeat===false?{year:value.year}:value.start!==undefined?{start:value.start}:{}),...(value.L!==undefined?{L:value.L}:{}),...(value.a?{a:value.a}:{}),...(str(value.pd,200)?{pd:value.pd}:{}),notes:typeof value.notes==='string'?value.notes.slice(0,4000):''};
  }
  if(kind==='task'){
   if(!str(value.title,1000)||!validDate(value.date)||!UNITS.includes(value.u))fail(400,'A task needs a name, valid date and unit.');
@@ -40,12 +42,15 @@ async function session(req,db){const token=(req.headers.get('cookie')||'').split
  return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1').bind(await sha(token),Date.now()).first();}
 function cookie(req,token,maxAge=SESSION_SECONDS){return `outreach_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${new URL(req.url).protocol==='https:'?'; Secure':''}`;}
 function requireRole(user,roles){if(!user)fail(401,'Please sign in.');if(!roles.includes(user.role))fail(403,'Your account cannot make this change.');}
-function validateUser(b){const username=String(b.username||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9._@+-]{2,79}$/.test(username)||!str(b.name,100)||!ROLES.includes(b.role))fail(400,'Enter a name, role and username (at least 3 characters).');if(!str(b.password,128)||b.password.length<12)fail(400,'Use a password of at least 12 characters.');return username;}
+function validateUser(b){const username=String(b.username||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9._@+-]{2,79}$/.test(username)||!str(b.name,100)||!ROLES.includes(b.role))fail(400,'Enter a name, role and username (at least 3 characters).');if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);return username;}
 async function issueSession(req,db,user){const token=random();await db.batch([db.prepare('DELETE FROM sessions WHERE expires_at<?').bind(Date.now()),db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(await sha(token),user.id,Date.now()+SESSION_SECONDS*1000)]);return json({user:publicUser(user)},200,{'set-cookie':cookie(req,token)});}
 async function rateLimit(req,db,username){const now=Date.now();const ip=req.headers.get('CF-Connecting-IP')||'local';const keys=[await sha('ip:'+ip),await sha('user:'+username)];
  for(const key of keys){const r=await db.prepare('SELECT * FROM login_attempts WHERE key=?').bind(key).first();if(r&&r.reset_at>now&&r.attempts>=10)fail(429,'Too many attempts. Try again in 15 minutes.');}
  await db.batch([db.prepare('DELETE FROM login_attempts WHERE reset_at<?').bind(now),...keys.map(key=>db.prepare('INSERT INTO login_attempts VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1').bind(key,now+900000))]);return keys;
 }
+// A successful check hands back its attempt and clears the account counter. Earlier failures from
+// the same connection still count, so one valid account cannot bypass protection for others.
+const refundAttempt = (db,keys) => db.batch([db.prepare('UPDATE login_attempts SET attempts=attempts-1 WHERE key=? AND attempts>0').bind(keys[0]),db.prepare('DELETE FROM login_attempts WHERE key=?').bind(keys[1])]);
 function snapshotStatement(db,id,reason){return db.prepare(`INSERT OR REPLACE INTO snapshots(id,created_at,reason,body)
  SELECT ?,?,?,json_object('format','outreach-planner','version',1,'createdAt',?,'revision',(SELECT value FROM metadata WHERE key='revision'),'records',json(COALESCE((SELECT json_group_array(json_object('kind',kind,'id',id,'body',json(body),'version',version)) FROM records),'[]')))`)
  .bind(id,new Date().toISOString(),reason,new Date().toISOString());}
@@ -69,8 +74,7 @@ async function api(req,env){
   const u=await db.prepare('SELECT * FROM users WHERE username=? AND active=1').bind(username).first();
   const hash=await hashPassword(String(b.password||'').slice(0,200),u?.salt||'absent-account-salt');
   if(!u||!safeEqual(hash,u.password_hash))fail(401,'Incorrect username or password.');
-  // Keep the IP counter so one valid account cannot bypass protection for other accounts.
-  await db.prepare('DELETE FROM login_attempts WHERE key=?').bind(keys[1]).run();return issueSession(req,db,u);
+  await refundAttempt(db,keys);return issueSession(req,db,u);
  }
  const user=await session(req,db);
  if(path==='/api/state'&&req.method==='GET'){
@@ -80,8 +84,9 @@ async function api(req,env){
  requireRole(user,ROLES);
  if(path==='/api/logout'&&req.method==='POST'){const token=(req.headers.get('cookie')||'').match(/outreach_session=([^;]+)/)?.[1];if(token)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();return json({ok:true},200,{'set-cookie':cookie(req,'',0)});}
  if(path==='/api/password'&&req.method==='POST'){
-  const b=await body(req);await rateLimit(req,db,user.username);if(!safeEqual(await hashPassword(String(b.current||''),user.salt),user.password_hash))fail(401,'Current password is incorrect.');
-  if(!str(b.password,128)||b.password.length<12)fail(400,'Use at least 12 characters.');const salt=random();await db.batch([db.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=?').bind(await hashPassword(b.password,salt),salt,user.id),db.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id)]);return issueSession(req,db,user);
+  const b=await body(req),keys=await rateLimit(req,db,user.username);if(!safeEqual(await hashPassword(String(b.current||''),user.salt),user.password_hash))fail(400,'Current password is incorrect.');
+  await refundAttempt(db,keys);
+  if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);const salt=random();await db.batch([db.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=?').bind(await hashPassword(b.password,salt),salt,user.id),db.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id)]);return issueSession(req,db,user);
  }
  const match=path.match(/^\/api\/records\/(event|task|done)\/(.+)$/);
  if(match&&['PUT','DELETE'].includes(req.method)){
@@ -109,11 +114,11 @@ async function api(req,env){
   requireRole(user,['admin']);const id=userMatch[1],b=await body(req);if(id===user.id)fail(400,'Use Account to change your own password. Your administrator access cannot be removed here.');
   if(!ROLES.includes(b.role)||typeof b.active!=='boolean')fail(400,'Invalid account settings.');
   let sql='UPDATE users SET role=?,active=?',args=[b.role,b.active?1:0];
-  if(b.password){if(!str(b.password,128)||b.password.length<12)fail(400,'Use at least 12 characters.');const salt=random();sql+=',password_hash=?,salt=?';args.push(await hashPassword(b.password,salt),salt)}
+  if(b.password){if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);const salt=random();sql+=',password_hash=?,salt=?';args.push(await hashPassword(b.password,salt),salt)}
   sql+=' WHERE id=?';args.push(id);await db.batch([db.prepare(sql).bind(...args),db.prepare('DELETE FROM sessions WHERE user_id=?').bind(id)]);return json({ok:true});
  }
- if(path==='/api/backups'&&req.method==='POST'){requireRole(user,['admin']);await automaticBackup(env);return json({ok:true});}
- if(path==='/api/backups'&&req.method==='GET'){requireRole(user,['admin']);const rows=await db.prepare('SELECT id,created_at,reason FROM snapshots ORDER BY created_at DESC LIMIT 60').all();return json({backups:rows.results});}
+ if(path==='/api/backups'&&req.method==='POST'){requireRole(user,['admin']);await snapshotStatement(db,'manual-'+crypto.randomUUID(),'manual').run();return json({ok:true});}
+ if(path==='/api/backups'&&req.method==='GET'){requireRole(user,['admin']);const rows=await db.prepare('SELECT id,created_at,reason FROM snapshots ORDER BY created_at DESC LIMIT 200').all();return json({backups:rows.results});}
  if(path==='/api/backup'&&req.method==='GET'){
   if(url.searchParams.has('id')){requireRole(user,['admin']);const saved=await db.prepare('SELECT body FROM snapshots WHERE id=?').bind(url.searchParams.get('id')).first();if(!saved)fail(404,'Backup not found.');return json(JSON.parse(saved.body),200,{'content-disposition':'attachment; filename="outreach-saved-backup.json"'});}
 
