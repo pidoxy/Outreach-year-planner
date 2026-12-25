@@ -45,6 +45,8 @@ npx wrangler secret put BOOTSTRAP_TOKEN
 npm run deploy
 ```
 
+After setup, merging to `main` deploys automatically through `.github/workflows/deploy.yml`. It needs a repository secret named `CLOUDFLARE_API_TOKEN`: a Cloudflare token limited to this account with Workers Scripts (Edit), D1 (Edit), Cloudflare Pages (Edit) and Account Settings (Read).
+
 Create the first administrator on the deployed site with the private setup key. Then remove the no-longer-needed bootstrap secret:
 
 ```sh
