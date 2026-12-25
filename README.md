@@ -57,6 +57,7 @@ All routes, including API and static files, use the same Worker origin. No Googl
 
 1. Open the calendar without signing in. To update data, select **Sign in**, then open **Programmes** to populate the calendar. Original programme dates are placeholders.
 2. Add a programme date and responsible unit. Choose whether it repeats each year.
+   A repeating programme starts in the year of the date you choose; programmes from the original template appear in every year. Programme notes are public.
 3. Optional preparation tasks use `Task name | weeks before programme`, one per line. A negative lead time means follow-up after the programme.
 4. Use **New task** for stand-alone dated work.
 5. Administrators use **Manage people** to create accounts, change roles, reset passwords or disable access. Share credentials privately. Members can change their own password in Account.
@@ -69,7 +70,7 @@ When editing an existing programme, fixed-date template tasks, cross-unit tasks 
 There are three layers:
 
 1. **D1 Time Travel:** Cloudflare automatically provides seven days of point-in-time recovery on the Free plan. This is managed through the Cloudflare dashboard or Wrangler.
-2. **Daily snapshots:** the Worker Cron Trigger saves programme/task/completion data daily and removes snapshots older than 30 days. The administrator can also create a snapshot immediately. Snapshots remain in the same Cloudflare account and do not protect against losing the entire account.
+2. **Daily snapshots:** the Worker Cron Trigger saves programme/task/completion data daily and removes snapshots older than 30 days. The administrator can also create a snapshot immediately; it is kept separately and does not replace that day's automatic snapshot. Snapshots remain in the same Cloudflare account and do not protect against losing the entire account.
 3. **Independent downloads:** use Download backup (JSON planner data) or `npm run backup` (full SQL database) and store a copy on your own device or another location. Downloads do not happen automatically to your computer.
 
 JSON backup restore replaces programmes, tasks and completion, while preserving current people, passwords and sessions. The restore form checks for changes since the backup review and saves the current data before replacing it. JSON imports are limited to 1.9 MB in the interface; larger databases use full SQL exports. Restoring original seed data is optional: migrations run only once and never reset existing team changes on deploy.

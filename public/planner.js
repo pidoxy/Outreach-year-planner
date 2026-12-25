@@ -15,9 +15,17 @@ var DB=null,RO=false;
 function hid(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return "t"+h.toString(36)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function fd(d){return d.getDate()+" "+MN[d.getMonth()]}
+// First year the planner covers. Overdue work carries over from every year since then.
+var PLAN_START=2026;
+// Tasks due from one calendar year to another, regardless of the year on screen.
+function buildYears(from,to){var out=[];for(var y=from;y<=to;y++)out=out.concat(build(y));return out}
+function overdueTasks(){var first=S.custom.reduce(function(y,c){return Math.min(y,+c.date.slice(0,4))},PLAN_START);return buildYears(first,TD.getFullYear()).filter(function(t){return!t.rec&&!S.done[t.id]&&t.due<TD})}
+function soonTasks(){var end=new Date(TD);end.setDate(end.getDate()+30);return buildYears(TD.getFullYear(),end.getFullYear()).filter(function(t){return!t.rec&&!S.done[t.id]&&t.due>=TD&&t.due<=end})}
+// Repeating programmes with a start year do not appear before it.
+function runsIn(e,y){return e.repeat===false?e.year===y:!e.start||y>=e.start}
 function build(Y){var out=[];function P(o){if(o.due.getFullYear()===Y)out.push(o)}
 [Y-1,Y,Y+1].forEach(function(y){
-EVENTS.forEach(function(e){if(e.repeat===false&&e.year!==y)return;
+EVENTS.forEach(function(e){if(!runsIn(e,y))return;
 var ev=new Date(y,e.m-1,e.d),lab=e.n+(y!==Y?" ’"+String(y).slice(2):"");
 function add(t,due,u,k){if(due.getFullYear()===Y)out.push({id:(e.id||e.n)+"|"+y+"|"+k,t:t,due:due,u:u||e.u,ev:lab})}
 function wk(w){return new Date(y,e.m-1,e.d-w*7)}
@@ -41,7 +49,7 @@ for(var i=0;d.getFullYear()===Y;i++){out.push({id:"wk|"+Y+"|"+i,t:"Generate week
 S.custom.forEach(function(c){var dd=new Date(c.date+"T00:00:00");if(dd.getFullYear()===Y)out.push({id:c.id,t:c.title,due:dd,u:c.u,ev:"Added by you",cu:1})});
 out.sort(function(a,b){return a.due-b.due});return out}
 function row(t){var od=!S.done[t.id]&&t.due<TD;
-return '<li class="t c-'+t.u+(S.done[t.id]?" done":"")+'"><input type="checkbox" data-id="'+esc(t.id)+'"'+(S.done[t.id]?" checked":"")+(RO?" disabled":"")+' aria-label="Done"><div class="b"><div class="ti">'+(/^Start preparing/.test(t.t)?'<span class="tag">START</span> ':"")+esc(t.t)+'</div><div class="meta">'+'<span class="unitlabel">'+UN[t.u]+'</span>'+esc(t.ev)+'</div></div><div class="due'+(od?" od":"")+'">'+fd(t.due)+(od?'<span class="overduelabel">Overdue</span>':"")+'</div>'+(t.cu&&!RO?'<button class="x edit-task" data-edit-task="'+esc(t.id)+'" aria-label="Edit task">Edit</button><button class="x" data-del="'+esc(t.id)+'" aria-label="Delete task">×</button>':"")+"</li>"}
+return '<li class="t c-'+t.u+(S.done[t.id]?" done":"")+'"><input type="checkbox" data-id="'+esc(t.id)+'"'+(S.done[t.id]?" checked":"")+(RO?" disabled":"")+' aria-label="Done"><div class="b"><div class="ti">'+(/^Start preparing/.test(t.t)?'<span class="tag">START</span> ':"")+esc(t.t)+'</div><div class="meta">'+'<span class="unitlabel">'+UN[t.u]+'</span>'+esc(t.ev)+'</div></div><div class="due'+(od?" od":"")+'">'+fd(t.due)+(t.due.getFullYear()!==S.y?" "+t.due.getFullYear():"")+(od?'<span class="overduelabel">Overdue</span>':"")+'</div>'+(t.cu&&!RO?'<button class="x edit-task" data-edit-task="'+esc(t.id)+'" aria-label="Edit task">Edit</button><button class="x" data-del="'+esc(t.id)+'" aria-label="Delete task">×</button>':"")+"</li>"}
 function render(){
 var T=build(S.y),core=T.filter(function(t){return!t.rec}),fl=T.filter(function(t){return S.f==="all"||t.u===S.f});
 var yd=core.filter(function(t){return S.done[t.id]}).length;
@@ -61,14 +69,14 @@ document.getElementById("cards").innerHTML=cs;
 document.getElementById("sch").textContent="Team progress · "+(S.sc==="year"?"year to date "+S.y:FM[S.m]+" "+S.y);
 document.getElementById("scs").textContent=S.sc==="year"?"Completed tasks due so far this year. Weekly reports excluded.":"Completed tasks due so far this month. Weekly reports excluded.";
 document.getElementById("s1").className="chip"+(S.sc==="month"?" on":"");document.getElementById("s2").className="chip"+(S.sc==="year"?" on":"");
-var od=core.filter(function(t){return!S.done[t.id]&&t.due<TD&&(S.f==="all"||t.u===S.f)});
+var od=overdueTasks().filter(function(t){return S.f==="all"||t.u===S.f});
 var c='<button class="chip'+(S.f==="all"?" on":"")+'" data-f="all">All units</button>';
 Object.keys(UN).forEach(function(k){c+='<button class="chip'+(S.f===k?" on":"")+'" data-f="'+k+'">'+UN[k]+"</button>"});
 c+='<span style="flex:1"></span><button class="chip'+(S.v==="soon"?" on":"")+'" data-v="soon">Next 30 days</button><button class="chip warn'+(S.v==="od"?" on":"")+'" data-v="od">Overdue ('+od.length+")</button>";
 document.getElementById("chips").innerHTML=c;
 var list,rec=[],h,sub="";
 if(S.v==="od"){list=od;h="Overdue";sub="Tick them off once done, or add a new date as a task."}
-else if(S.v==="soon"){var e30=new Date(TD);e30.setDate(e30.getDate()+30);list=fl.filter(function(t){return!t.rec&&t.due>=TD&&t.due<=e30&&!S.done[t.id]});h="Next 30 days";sub="Open tasks from today to "+fd(e30)}
+else if(S.v==="soon"){var e30=new Date(TD);e30.setDate(e30.getDate()+30);list=soonTasks().filter(function(t){return S.f==="all"||t.u===S.f});h="Next 30 days";sub="Open tasks from today to "+fd(e30)}
 else{var inM=fl.filter(function(t){return t.due.getMonth()===S.m});list=inM.filter(function(t){return!t.rec});rec=inM.filter(function(t){return t.rec});h=FM[S.m]+" "+S.y;var dn=list.filter(function(t){return S.done[t.id]}).length;sub=dn+" of "+list.length+" done this month"}
 document.getElementById("h").textContent=h;document.getElementById("sub").textContent=sub;
 document.getElementById("list").innerHTML=list.length?list.map(row).join(""):'<div class="empty">Nothing here. Pick another month or unit.</div>';
@@ -90,7 +98,8 @@ render=function(){baseRender();
  document.getElementById('pageTitle').textContent=page==='year'?'Your outreach year':page==='tasks'?'Tasks & deadlines':'Programme calendar';
  document.getElementById('monthTitle').textContent=FM[S.m]+' '+S.y;
  document.getElementById('unitFilter').value=S.f;
- var tasks=build(S.y).filter(function(t){return !t.rec&&(S.f==='all'||t.u===S.f)&&(!query||(t.t+' '+t.ev+' '+UN[t.u]).toLowerCase().includes(query))});
+ function matches(t){return !t.rec&&(S.f==='all'||t.u===S.f)&&(!query||(t.t+' '+t.ev+' '+UN[t.u]).toLowerCase().includes(query))}
+ var tasks=build(S.y).filter(matches);
  var first=new Date(S.y,S.m,1),offset=(first.getDay()+6)%7,days=new Date(S.y,S.m+1,0).getDate(),cells=Math.ceil((offset+days)/7)*7,html='';
  for(var i=0;i<cells;i++){var d=new Date(S.y,S.m,i-offset+1),day=d.getDate(),inMonth=d.getMonth()===S.m,arr=inMonth?tasks.filter(function(t){return t.due.getMonth()===S.m&&t.due.getDate()===day}):[];
  arr.sort(function(a,b){return (b.id.endsWith('|day')?1:0)-(a.id.endsWith('|day')?1:0)});
@@ -98,10 +107,13 @@ render=function(){baseRender();
  arr.slice(0,2).forEach(function(t){var isEvent=t.id.endsWith('|day');html+='<button class="calendaritem c-'+t.u+(isEvent?' programme':'')+(S.done[t.id]?' complete':'')+'" data-day="'+day+'" title="'+esc(isEvent?t.ev:t.t)+'">'+esc(isEvent?t.ev:t.t)+'</button>'});
  if(arr.length)html+='<button class="mobilecount" data-day="'+day+'">'+arr.length+' task'+(arr.length===1?'':'s')+'</button>';if(arr.length>2)html+='<button class="moreday" data-day="'+day+'">+'+(arr.length-2)+' more</button>';html+='</div>';
  }document.getElementById('monthgrid').innerHTML=html;
- var filtered=tasks.filter(function(t){if(S.v==='od')return !S.done[t.id]&&t.due<TD;if(S.v==='soon'){var end=new Date(TD);end.setDate(end.getDate()+30);return !S.done[t.id]&&t.due>=TD&&t.due<=end}return t.due.getMonth()===S.m&&(selectedDay===null||t.due.getDate()===selectedDay)});
+ // A search lists matches from the whole year; choosing a day narrows it to that day.
+ var searching=!!query&&S.v==='month'&&selectedDay===null;
+ var filtered=S.v==='od'?overdueTasks().filter(matches):S.v==='soon'?soonTasks().filter(matches):searching?tasks:tasks.filter(function(t){return t.due.getMonth()===S.m&&(selectedDay===null||t.due.getDate()===selectedDay)});
  document.getElementById('list').innerHTML=filtered.length?filtered.map(row).join(''):'<li class="empty">No tasks found. Try another date or filter.</li>';
- document.getElementById('taskCount').textContent=filtered.length+' tasks';
- if(S.v==='month'){document.getElementById('h').textContent=selectedDay!==null?selectedDay+' '+FM[S.m]:'This month’s deadlines';document.getElementById('sub').textContent=selectedDay!==null?FM[S.m]+' '+S.y:filtered.filter(function(t){return !!S.done[t.id]}).length+' of '+filtered.length+' complete · '+MN[S.m]+' '+S.y}
+ document.getElementById('taskCount').textContent=filtered.length+(filtered.length===1?' task':' tasks');
+ if(searching){document.getElementById('h').textContent='Search results';document.getElementById('sub').textContent='All of '+S.y+' · '+filtered.filter(function(t){return !!S.done[t.id]}).length+' of '+filtered.length+' complete'}
+ else if(S.v==='month'){document.getElementById('h').textContent=selectedDay!==null?selectedDay+' '+FM[S.m]:'This month’s deadlines';document.getElementById('sub').textContent=selectedDay!==null?FM[S.m]+' '+S.y:filtered.filter(function(t){return !!S.done[t.id]}).length+' of '+filtered.length+' complete · '+MN[S.m]+' '+S.y}
  document.getElementById('clearDay').classList.toggle('hidden',selectedDay===null);
  var chips=document.getElementById('chips');var all=document.createElement('button');all.className='chip'+(S.v==='month'?' on':'');all.textContent='All deadlines';all.dataset.v='month';chips.prepend(all);
  document.getElementById('rec').style.display=query||selectedDay!==null?'none':document.getElementById('rec').style.display;
