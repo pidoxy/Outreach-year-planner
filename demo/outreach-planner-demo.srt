@@ -1,180 +1,203 @@
 1
-00:00:00,000 --> 00:00:05,530
+00:00:00,000 --> 00:00:05,522
 Welcome. This guide shows how to use the
 Outreach Year Planner.
 
 2
-00:00:05,570 --> 00:00:11,963
+00:00:05,562 --> 00:00:11,954
 Anyone can open the planner and look around. You
 only need an account to make changes.
 
 3
-00:00:12,003 --> 00:00:17,715
+00:00:11,994 --> 00:00:17,706
 Team progress shows how much of the work due so
 far each unit has finished.
 
 4
-00:00:17,755 --> 00:00:21,907
+00:00:17,746 --> 00:00:21,894
 Switch between this month and the year to date.
 
 5
-00:00:21,947 --> 00:00:27,659
+00:00:21,934 --> 00:00:27,646
 The calendar shows programmes and deadlines,
 with one colour for each unit.
 
 6
-00:00:27,699 --> 00:00:30,683
+00:00:27,686 --> 00:00:30,670
 Use the arrows to change month.
 
 7
-00:00:30,723 --> 00:00:34,451
+00:00:30,710 --> 00:00:34,437
 Select a date to see only that day’s tasks.
 
 8
-00:00:34,491 --> 00:00:38,653
+00:00:34,477 --> 00:00:38,639
 Select “Show full month” to bring everything
 back.
 
 9
-00:00:38,693 --> 00:00:41,986
+00:00:38,679 --> 00:00:41,973
 Filter by unit to see only its work.
 
 10
-00:00:42,026 --> 00:00:46,354
+00:00:42,013 --> 00:00:46,324
 Search looks through the whole year you are
 viewing.
 
 11
-00:00:46,394 --> 00:00:52,840
+00:00:46,364 --> 00:00:52,834
 Open Tasks for the full list. “Next 30 days”
 shows what is coming up.
 
 12
-00:00:52,880 --> 00:00:57,352
+00:00:52,874 --> 00:00:57,346
 “Overdue” lists unfinished tasks whose date has
 passed.
 
 13
-00:00:57,392 --> 00:01:02,050
+00:00:57,386 --> 00:01:02,044
 Year overview shows every programme across all
 five units.
 
 14
-00:01:02,090 --> 00:01:06,996
+00:01:02,084 --> 00:01:06,990
 Choose a year, then select a month to open it in
 the calendar.
 
 15
-00:01:07,036 --> 00:01:14,326
+00:01:07,030 --> 00:01:14,429
 To make changes, select “Sign in” and enter your
 username and password.
 
 16
-00:01:14,366 --> 00:01:20,821
+00:01:14,469 --> 00:01:20,924
 Editors can change programmes and tasks.
 Administrators also manage people and backups.
 
 17
-00:01:20,861 --> 00:01:24,838
+00:01:20,964 --> 00:01:24,939
 Open Programmes to see, edit or add programmes.
 
 18
-00:01:24,878 --> 00:01:29,450
+00:01:24,979 --> 00:01:29,530
 Select “Add programme”, then enter its name.
 
 19
-00:01:29,490 --> 00:01:33,080
+00:01:29,570 --> 00:01:33,105
 Set the date and the responsible unit.
 
 20
-00:01:33,120 --> 00:01:39,142
+00:01:33,145 --> 00:01:39,166
 Leave “Repeat every year” ticked for annual
 programmes. Untick it for a one-off.
 
 21
-00:01:39,182 --> 00:01:46,538
+00:01:39,206 --> 00:01:46,767
 Add preparation tasks, one per line: the task, a
 | sign, then the weeks before the programme.
 
 22
-00:01:46,578 --> 00:01:51,794
+00:01:46,807 --> 00:01:52,023
 A negative number, such as -1, means follow-up
 after the programme.
 
 23
-00:01:51,834 --> 00:01:56,159
+00:01:52,063 --> 00:01:55,987
 Save it, then close the list.
 
 24
-00:01:56,199 --> 00:02:01,538
+00:01:56,027 --> 00:02:01,366
 The programme and its deadlines are now on the
 calendar for everyone.
 
 25
-00:02:01,578 --> 00:02:13,062
+00:02:01,406 --> 00:02:13,312
 If the date changes, edit the programme…
 
 26
-00:02:13,102 --> 00:02:16,892
+00:02:13,352 --> 00:02:17,141
 …and its preparation deadlines move with it.
 
 27
-00:02:16,932 --> 00:02:26,219
+00:02:17,181 --> 00:02:26,547
 Use “New task” for work that does not belong to
 a programme.
 
 28
-00:02:26,259 --> 00:02:31,287
+00:02:26,587 --> 00:02:31,617
 Tick a task when it is done. Team progress
 updates for everyone.
 
 29
-00:02:31,327 --> 00:02:36,388
-Tasks you added yourself can also be edited or
+00:02:31,657 --> 00:02:36,770
+Tasks made with “New task” can also be edited or
 removed.
 
 30
-00:02:36,428 --> 00:02:40,713
-Administrators can add people. Open “Manage
-people”.
+00:02:36,810 --> 00:02:42,832
+Administrators can let the team create their own
+accounts. Open “Manage people”.
 
 31
-00:02:40,753 --> 00:02:47,129
-Enter a name, a username and a first password of
-at least 12 characters.
+00:02:42,872 --> 00:02:48,218
+Turn on sign-up, then copy the link and share it
+only with your team.
 
 32
-00:02:47,169 --> 00:02:52,261
-Choose their access: Editors make changes,
-Viewers can only read.
+00:02:48,258 --> 00:02:52,295
+Make a new link or turn sign-up off at any time.
 
 33
-00:02:52,301 --> 00:02:59,377
-You can later change their access, disable the
-account or reset the password.
+00:02:52,335 --> 00:02:59,843
+Look in now and then to see who joined. You can
+change access or disable an account.
 
 34
-00:02:59,539 --> 00:03:04,669
+00:03:00,212 --> 00:03:05,342
 Select “Download backup” often, and keep the
 file somewhere safe.
 
 35
-00:03:04,709 --> 00:03:11,722
+00:03:05,382 --> 00:03:12,396
 “Saved backups” holds daily copies for 30 days.
 You can also create one now.
 
 36
-00:03:12,092 --> 00:03:19,786
+00:03:12,828 --> 00:03:20,524
 “Restore backup” replaces all programmes and
 tasks, so download a current backup first.
 
 37
-00:03:20,159 --> 00:03:27,003
-Select your initials to change your password or
-sign out.
+00:03:20,963 --> 00:03:27,553
+Select your initials to change your unit or
+password, or to sign out.
 
 38
-00:03:27,043 --> 00:03:32,237
+00:03:27,593 --> 00:03:34,110
+New here? Open the link your team shared, or
+select “Sign in”, then “Create an account”.
+
+39
+00:03:34,150 --> 00:03:39,612
+The link fills in the code for you. Add your
+name and choose your unit.
+
+40
+00:03:39,652 --> 00:03:45,860
+Pick a username and a password of at least 12
+characters, then create your account.
+
+41
+00:03:45,900 --> 00:03:51,674
+You can start planning straight away. Select
+“Team” to see everyone by unit.
+
+42
+00:03:51,714 --> 00:03:56,743
+Only people who are signed in can see names.
+
+43
+00:03:57,062 --> 00:04:02,256
 That’s it. Open the planner, sign in and start
 planning your year.
 
