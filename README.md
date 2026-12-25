@@ -51,7 +51,7 @@ Create the first administrator on the deployed site with the private setup key. 
 npx wrangler secret delete BOOTSTRAP_TOKEN
 ```
 
-All routes, including API and static files, use the same Worker origin. No Google OAuth, external database, R2 bucket, paid email service, or domain purchase is required. The public address is `https://outreach-year-planner.pages.dev`. Pages serves the app against the same D1 database; the Worker keeps the daily backup schedule. `npm run deploy` updates both deployments.
+All routes, including API and static files, use the same Worker origin. No Google OAuth, external database, R2 bucket, paid email service, or domain purchase is required. The public address is `https://outreach-year-planner.pages.dev`. Pages serves the app against the same D1 database; the Worker keeps the daily backup schedule. `npm run deploy` applies any new database migrations, then updates both deployments.
 
 ## Everyday use
 
@@ -60,8 +60,9 @@ All routes, including API and static files, use the same Worker origin. No Googl
    A repeating programme starts in the year of the date you choose; programmes from the original template appear in every year. Programme notes are public.
 3. Optional preparation tasks use `Task name | weeks before programme`, one per line. A negative lead time means follow-up after the programme.
 4. Use **New task** for stand-alone dated work.
-5. Administrators use **Manage people** to create accounts, change roles, reset passwords or disable access. Share credentials privately. Members can change their own password in Account.
-6. Use **Download backup** regularly and store the downloaded file outside Cloudflare.
+5. To let people create their own accounts, an administrator opens **Manage people**, turns on the sign-up link and shares it with the team. Each person chooses their unit and becomes an editor immediately; the administrator can review the list, newest first, at any time. Names, units and who completed or edited an item are shown only to signed-in members. Make a new link or turn sign-up off at any time; existing accounts are not affected.
+6. Administrators can also use **Manage people** to create accounts, change roles, reset passwords or disable access. Share credentials privately. Members can change their own password in Account.
+7. Use **Download backup** regularly and store the downloaded file outside Cloudflare.
 
 When editing an existing programme, fixed-date template tasks, cross-unit tasks and approval-chain steps are retained. Moving its date changes relative deadlines. Matching task names keep their template identifiers and completion status; replacing a task name creates a new task identifier. Programme removal hides generated tasks; completion history is retained in the database and backups.
 

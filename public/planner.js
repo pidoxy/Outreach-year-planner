@@ -9,7 +9,7 @@ var BARS=[["AFCMF",1,1,1,"Checkup"],["AFCMF",1,3,3,"Checkup"],["AFCMF",1,5,5,"Ch
 ["AFCMF",0,1,1,"Outreach"],["AFCMF",0,7,7,"Outreach"],["TRACT",0,1,1,"Follow-up"],["TRACT",0,3,4,"Youth camp"],["TRACT",0,7,7,"Follow-up"],["TRACT",0,8,8,"Camp meeting"],["CCM",0,9,10,"Schedule → resume"]];
 var LANES=[["AFCF",3],["AFCMF",2],["TRACT",1],["CCM",1],["UNIT",1]];
 var NOW=new Date(),TD=new Date(NOW.getFullYear(),NOW.getMonth(),NOW.getDate());
-var S={y:TD.getFullYear(),m:TD.getMonth(),f:"all",v:"month",sc:"month",done:{},custom:[]},KEY="unitplanner:v1";
+var S={y:TD.getFullYear(),m:TD.getMonth(),f:"all",v:"month",sc:"month",done:{},doneBy:{},custom:[]},KEY="unitplanner:v1";
 function save(){}
 var DB=null,RO=false;
 function hid(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return "t"+h.toString(36)}
@@ -46,10 +46,12 @@ for(var b=3;b<=8;b++)P({id:"bus|"+Y+"|"+b,t:"Get bus approval for "+FM[b]+" revi
 for(m=0;m<12;m++){var ld=new Date(Y,m,1);while(ld.getDay()!==2)ld.setDate(ld.getDate()+1);out.push({id:"pr|"+Y+"|"+m,t:"Host monthly Tuesday prayer for outreach leaders (first week)",due:ld,u:"TRACT",ev:"Tuesday prayer"})}
 var d=new Date(Y,0,1);while(d.getDay()!==1)d.setDate(d.getDate()+1);
 for(var i=0;d.getFullYear()===Y;i++){out.push({id:"wk|"+Y+"|"+i,t:"Generate weekly fellowship report on the portal",due:new Date(d),u:"AFCF",ev:"Weekly reports",rec:1});d.setDate(d.getDate()+7)}
-S.custom.forEach(function(c){var dd=new Date(c.date+"T00:00:00");if(dd.getFullYear()===Y)out.push({id:c.id,t:c.title,due:dd,u:c.u,ev:"Added by you",cu:1})});
+S.custom.forEach(function(c){var dd=new Date(c.date+"T00:00:00");if(dd.getFullYear()===Y)out.push({id:c.id,t:c.title,due:dd,u:c.u,ev:"Added task",cu:1,by:c.by})});
 out.sort(function(a,b){return a.due-b.due});return out}
+// Names are only sent to signed-in members, so visitors never see them.
+function credit(t){var done=S.done[t.id]&&S.doneBy[t.id];return done?' · Done by '+done:t.by&&!S.done[t.id]?' · Last edited by '+t.by:''}
 function row(t){var od=!S.done[t.id]&&t.due<TD;
-return '<li class="t c-'+t.u+(S.done[t.id]?" done":"")+'"><input type="checkbox" data-id="'+esc(t.id)+'"'+(S.done[t.id]?" checked":"")+(RO?" disabled":"")+' aria-label="Done"><div class="b"><div class="ti">'+(/^Start preparing/.test(t.t)?'<span class="tag">START</span> ':"")+esc(t.t)+'</div><div class="meta">'+'<span class="unitlabel">'+UN[t.u]+'</span>'+esc(t.ev)+'</div></div><div class="due'+(od?" od":"")+'">'+fd(t.due)+(t.due.getFullYear()!==S.y?" "+t.due.getFullYear():"")+(od?'<span class="overduelabel">Overdue</span>':"")+'</div>'+(t.cu&&!RO?'<button class="x edit-task" data-edit-task="'+esc(t.id)+'" aria-label="Edit task">Edit</button><button class="x" data-del="'+esc(t.id)+'" aria-label="Delete task">×</button>':"")+"</li>"}
+return '<li class="t c-'+t.u+(S.done[t.id]?" done":"")+'"><input type="checkbox" data-id="'+esc(t.id)+'"'+(S.done[t.id]?" checked":"")+(RO?" disabled":"")+' aria-label="Done"><div class="b"><div class="ti">'+(/^Start preparing/.test(t.t)?'<span class="tag">START</span> ':"")+esc(t.t)+'</div><div class="meta">'+'<span class="unitlabel">'+UN[t.u]+'</span>'+esc(t.ev)+esc(credit(t))+'</div></div><div class="due'+(od?" od":"")+'">'+fd(t.due)+(t.due.getFullYear()!==S.y?" "+t.due.getFullYear():"")+(od?'<span class="overduelabel">Overdue</span>':"")+'</div>'+(t.cu&&!RO?'<button class="x edit-task" data-edit-task="'+esc(t.id)+'" aria-label="Edit task">Edit</button><button class="x" data-del="'+esc(t.id)+'" aria-label="Delete task">×</button>':"")+"</li>"}
 function render(){
 var T=build(S.y),core=T.filter(function(t){return!t.rec}),fl=T.filter(function(t){return S.f==="all"||t.u===S.f});
 var yd=core.filter(function(t){return S.done[t.id]}).length;

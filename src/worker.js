@@ -15,7 +15,7 @@ async function hashPassword(password,salt) {
  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encoder.encode(salt),iterations:100000},key,256));
 }
 function safeEqual(a,b) {if(typeof a!=='string'||typeof b!=='string')return false;let diff=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)diff|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return diff===0;}
-function publicUser(u){return {id:u.id,username:u.username,name:u.name,role:u.role,active:!!u.active};}
+function publicUser(u){return {id:u.id,username:u.username,name:u.name,role:u.role,active:!!u.active,unit:u.unit||null};}
 async function body(req){const text=await req.text();if(encoder.encode(text).length>MAX_BODY)fail(413,'File is too large (maximum 2 MB).');try{return JSON.parse(text)}catch{fail(400,'Invalid JSON.')}}
 function str(value,max=500){return typeof value==='string'&&value.trim().length>0&&value.length<=max;}
 function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s&&+s.slice(0,4)>=2000&&+s.slice(0,4)<=2200;}
@@ -43,6 +43,12 @@ async function session(req,db){const token=(req.headers.get('cookie')||'').split
 function cookie(req,token,maxAge=SESSION_SECONDS){return `outreach_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${new URL(req.url).protocol==='https:'?'; Secure':''}`;}
 function requireRole(user,roles){if(!user)fail(401,'Please sign in.');if(!roles.includes(user.role))fail(403,'Your account cannot make this change.');}
 function validateUser(b){const username=String(b.username||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9._@+-]{2,79}$/.test(username)||!str(b.name,100)||!ROLES.includes(b.role))fail(400,'Enter a name, role and username (at least 3 characters).');if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);return username;}
+// The team sign-up code. No stored code means sign-up is off.
+const signupCode = async db => (await db.prepare("SELECT value FROM settings WHERE key='signup_code'").first())?.value||null;
+const CODE_LETTERS='ABCDEFGHJKMNPQRSTVWXYZ0123456789';
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(x=>CODE_LETTERS[x%32]).join('');
+const cleanCode = value => String(value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const validUnit = unit => UNITS.includes(unit)?unit:fail(400,'Choose the unit you belong to.');
 async function issueSession(req,db,user){const token=random();await db.batch([db.prepare('DELETE FROM sessions WHERE expires_at<?').bind(Date.now()),db.prepare('INSERT INTO sessions VALUES (?,?,?)').bind(await sha(token),user.id,Date.now()+SESSION_SECONDS*1000)]);return json({user:publicUser(user)},200,{'set-cookie':cookie(req,token)});}
 async function rateLimit(req,db,username){const now=Date.now();const ip=req.headers.get('CF-Connecting-IP')||'local';const keys=[await sha('ip:'+ip),await sha('user:'+username)];
  for(const key of keys){const r=await db.prepare('SELECT * FROM login_attempts WHERE key=?').bind(key).first();if(r&&r.reset_at>now&&r.attempts>=10)fail(429,'Too many attempts. Try again in 15 minutes.');}
@@ -61,12 +67,12 @@ async function api(req,env){
   if(req.headers.get('origin')!==url.origin)fail(403,'Request origin does not match.');
   if(!(req.headers.get('content-type')||'').startsWith('application/json'))fail(415,'JSON requests only.');
  }
- if(path==='/api/session'&&req.method==='GET'){const user=await session(req,db);const count=await db.prepare('SELECT COUNT(*) AS n FROM users').first();return json({user:user?publicUser(user):null,needsSetup:count.n===0});}
+ if(path==='/api/session'&&req.method==='GET'){const user=await session(req,db);const count=await db.prepare('SELECT COUNT(*) AS n FROM users').first();return json({user:user?publicUser(user):null,needsSetup:count.n===0,signupOpen:!!await signupCode(db)});}
  if(path==='/api/setup'&&req.method==='POST'){
   const b=await body(req);await rateLimit(req,db,'setup');
   if(!env.BOOTSTRAP_TOKEN||!safeEqual(b.token,env.BOOTSTRAP_TOKEN))fail(403,'Incorrect setup key.');
   const username=validateUser({...b,role:'admin'}),salt=random(),hash=await hashPassword(b.password,salt),id=crypto.randomUUID(),now=new Date().toISOString();
-  const r=await db.prepare("INSERT INTO users SELECT ?,?,?,'admin',?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM users)").bind(id,username,b.name.trim(),hash,salt,now).run();
+  const r=await db.prepare("INSERT INTO users SELECT ?,?,?,'admin',?,?,1,?,NULL WHERE NOT EXISTS(SELECT 1 FROM users)").bind(id,username,b.name.trim(),hash,salt,now).run();
   if(!r.meta.changes)fail(409,'Setup is already complete.');return issueSession(req,db,{id,username,name:b.name.trim(),role:'admin',active:1});
  }
  if(path==='/api/login'&&req.method==='POST'){
@@ -76,10 +82,20 @@ async function api(req,env){
   if(!u||!safeEqual(hash,u.password_hash))fail(401,'Incorrect username or password.');
   await refundAttempt(db,keys);return issueSession(req,db,u);
  }
+ if(path==='/api/signup'&&req.method==='POST'){
+  const b=await body(req),keys=await rateLimit(req,db,'signup:'+String(b.username||'').trim().toLowerCase()),code=await signupCode(db);
+  if(!code)fail(403,'Sign-up is turned off. Ask an administrator for an account.');
+  if(!safeEqual(cleanCode(b.code),code))fail(403,'That sign-up code is not correct. Ask your team for the current link.');
+  // Everyone who signs up is an editor; a role in the request is ignored.
+  const unit=validUnit(b.unit),username=validateUser({...b,role:'editor'}),salt=random(),id=crypto.randomUUID(),name=b.name.trim();
+  try{await db.prepare("INSERT INTO users VALUES (?,?,?,'editor',?,?,1,?,?)").bind(id,username,name,await hashPassword(b.password,salt),salt,new Date().toISOString(),unit).run()}catch(e){if(String(e).includes('UNIQUE'))fail(409,'That username is taken. Choose another one.');throw e;}
+  await refundAttempt(db,keys);return issueSession(req,db,{id,username,name,role:'editor',active:1,unit});
+ }
  const user=await session(req,db);
  if(path==='/api/state'&&req.method==='GET'){
-  const rs=await db.batch([db.prepare('SELECT kind,id,body,version FROM records ORDER BY kind,id'),db.prepare("SELECT value FROM metadata WHERE key='revision'")]);
-  return json({records:rs[0].results.map(r=>({...JSON.parse(r.body),id:r.id,kind:r.kind,version:r.version})),revision:rs[1].results[0].value,user:user?publicUser(user):null});
+  const rs=await db.batch([db.prepare('SELECT r.kind,r.id,r.body,r.version,u.name AS by_name FROM records r LEFT JOIN users u ON u.id=r.updated_by ORDER BY r.kind,r.id'),db.prepare("SELECT value FROM metadata WHERE key='revision'"),db.prepare('SELECT name,unit FROM users WHERE active=1 ORDER BY name COLLATE NOCASE')]);
+  // The planner is public, so people's names are only included for signed-in members.
+  return json({records:rs[0].results.map(r=>({...JSON.parse(r.body),id:r.id,kind:r.kind,version:r.version,...(user&&r.by_name?{by:r.by_name}:{})})),revision:rs[1].results[0].value,user:user?publicUser(user):null,...(user?{members:rs[2].results.map(m=>({name:m.name,unit:m.unit||null}))}:{})});
  }
  requireRole(user,ROLES);
  if(path==='/api/logout'&&req.method==='POST'){const token=(req.headers.get('cookie')||'').match(/outreach_session=([^;]+)/)?.[1];if(token)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();return json({ok:true},200,{'set-cookie':cookie(req,'',0)});}
@@ -88,6 +104,7 @@ async function api(req,env){
   await refundAttempt(db,keys);
   if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);const salt=random();await db.batch([db.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=?').bind(await hashPassword(b.password,salt),salt,user.id),db.prepare('DELETE FROM sessions WHERE user_id=?').bind(user.id)]);return issueSession(req,db,user);
  }
+ if(path==='/api/profile'&&req.method==='POST'){const b=await body(req);await db.prepare('UPDATE users SET unit=? WHERE id=?').bind(validUnit(b.unit),user.id).run();return json({ok:true});}
  const match=path.match(/^\/api\/records\/(event|task|done)\/(.+)$/);
  if(match&&['PUT','DELETE'].includes(req.method)){
   requireRole(user,['admin','editor']);const [,kind,rawId]=match,id=decodeURIComponent(rawId);if(!str(id,300))fail(400,'Invalid record ID.');const b=await body(req);
@@ -104,14 +121,22 @@ async function api(req,env){
   }
   const result=await db.batch([statement,revision(db)]);if(kind!=='done'&&!result[0].meta.changes)fail(409,'Someone changed this record. Refresh and try again.');return json({ok:true});
  }
- if(path==='/api/users'&&req.method==='GET'){requireRole(user,['admin']);const r=await db.prepare('SELECT id,username,name,role,active FROM users ORDER BY created_at').all();return json({users:r.results.map(publicUser)});}
+ if(path==='/api/signup-code'&&req.method==='GET'){requireRole(user,['admin']);return json({code:await signupCode(db)});}
+ if(path==='/api/signup-code'&&req.method==='POST'){
+  requireRole(user,['admin']);const b=await body(req);if(typeof b.enabled!=='boolean')fail(400,'Invalid sign-up setting.');
+  const code=b.enabled?newCode():null;
+  await (code?db.prepare("INSERT INTO settings VALUES ('signup_code',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(code):db.prepare("DELETE FROM settings WHERE key='signup_code'")).run();return json({code});
+ }
+ if(path==='/api/users'&&req.method==='GET'){requireRole(user,['admin']);const r=await db.prepare('SELECT id,username,name,role,active,unit,created_at FROM users ORDER BY created_at DESC').all();return json({users:r.results.map(u=>({...publicUser(u),joined:u.created_at}))});}
  if(path==='/api/users'&&req.method==='POST'){
   requireRole(user,['admin']);const b=await body(req),username=validateUser(b),salt=random();
-  try{await db.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1,?)').bind(crypto.randomUUID(),username,b.name.trim(),b.role,await hashPassword(b.password,salt),salt,new Date().toISOString()).run()}catch(e){if(String(e).includes('UNIQUE'))fail(409,'That username already exists.');throw e;}return json({ok:true},201);
+  try{await db.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1,?,?)').bind(crypto.randomUUID(),username,b.name.trim(),b.role,await hashPassword(b.password,salt),salt,new Date().toISOString(),b.unit?validUnit(b.unit):null).run()}catch(e){if(String(e).includes('UNIQUE'))fail(409,'That username already exists.');throw e;}return json({ok:true},201);
  }
  const userMatch=path.match(/^\/api\/users\/([a-zA-Z0-9-]+)$/);
  if(userMatch&&req.method==='PATCH'){
   requireRole(user,['admin']);const id=userMatch[1],b=await body(req);if(id===user.id)fail(400,'Use Account to change your own password. Your administrator access cannot be removed here.');
+  // Changing only the unit does not affect access, so the person stays signed in.
+  if(b.role===undefined&&b.unit!==undefined){await db.prepare('UPDATE users SET unit=? WHERE id=?').bind(validUnit(b.unit),id).run();return json({ok:true});}
   if(!ROLES.includes(b.role)||typeof b.active!=='boolean')fail(400,'Invalid account settings.');
   let sql='UPDATE users SET role=?,active=?',args=[b.role,b.active?1:0];
   if(b.password){if(!str(b.password,128)||b.password.length<12)fail(400,PASSWORD_RULE);const salt=random();sql+=',password_hash=?,salt=?';args.push(await hashPassword(b.password,salt),salt)}

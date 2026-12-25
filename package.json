@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --experimental-sqlite --test",
+    "test": "node --check public/planner.js && node --check public/shared.js && node --experimental-sqlite --test",
     "deploy": "node scripts/deploy.mjs",
     "db:local": "wrangler d1 migrations apply outreach-planner --local",
     "db:remote": "wrangler d1 migrations apply outreach-planner --remote",
